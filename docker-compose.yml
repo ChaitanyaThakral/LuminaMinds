@@ -1,0 +1,25 @@
+# Local warehouse for the SIMULATED Lumina Mind usage data.
+name: lumina-warehouse
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:?copy .env.example to .env first}
+      POSTGRES_USER: ${POSTGRES_USER:?copy .env.example to .env first}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?copy .env.example to .env first}
+    ports:
+      # 127.0.0.1 keeps the database reachable from this computer only.
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      # A named volume, so the data survives stopping the container.
+      - lumina_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      # Over TCP: during first-time setup Postgres answers on its socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+volumes:
+  lumina_pgdata:
