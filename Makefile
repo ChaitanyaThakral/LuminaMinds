@@ -2,7 +2,7 @@ PYTHON ?= python3
 USERS ?= 3200
 SEED ?= 42
 
-.PHONY: install db db-down simulate load reload pipeline test
+.PHONY: install db db-down simulate load reload dbt freshness docs pipeline test
 
 install:
 	$(PYTHON) -m pip install -r pipeline/requirements.txt
@@ -29,12 +29,26 @@ load: .env
 reload: .env
 	$(PYTHON) -m pipeline.load.load_raw --reset
 
-# Phase 3 adds "dbt build" as the last step.
+# Reads .env the same way the loader does: variables already set (as in CI) win.
+DBT = $(PYTHON) -m dotenv -f ../.env run --no-override -- dbt
+
+# Builds every model and runs every test, in dependency order.
+dbt: .env
+	cd dbt && $(DBT) build
+
+# Has the raw data been loaded recently?
+freshness: .env
+	cd dbt && $(DBT) source freshness
+
+docs: .env
+	cd dbt && $(DBT) docs generate
+
 # Recursive make keeps the order fixed, even with "make -j".
 pipeline:
 	$(MAKE) db
 	$(MAKE) simulate
 	$(MAKE) load
+	$(MAKE) dbt
 
 test:
 	$(PYTHON) -m pytest pipeline/tests
