@@ -1,0 +1,41 @@
+version: 2
+
+models:
+  - name: int_observation_window
+    description: A single row with the last day covered by the simulated data.
+    columns:
+      - name: last_observed_date
+        description: Date of the most recent session.
+        data_tests: [not_null]
+
+  - name: int_session_activity
+    description: One row per session, with counts taken from its events.
+    columns:
+      - name: session_id
+        description: Primary key.
+        data_tests: [unique]
+      - name: message_count
+        description: Messages the user sent. The app requires at least one.
+        data_tests:
+          - between:
+              arguments: {min_value: 1, max_value: 1000}
+      - name: is_high_risk
+        description: True if the app raised a risk flag in this session.
+
+  - name: int_user_first_session
+    description: Each user's first session, picked with ROW_NUMBER.
+    columns:
+      - name: user_id
+        description: Primary key.
+        data_tests: [unique]
+      - name: first_session_has_5_plus_messages
+        description: The app builds a feedback report from 5 messages, so 5 is a natural cut-off.
+
+  - name: int_onboarding_progress
+    description: How far each user got in onboarding, including users who finished no steps.
+    columns:
+      - name: user_id
+        description: Primary key.
+        data_tests: [unique]
+      - name: steps_completed
+        description: Number of steps finished, 0 to 4.
