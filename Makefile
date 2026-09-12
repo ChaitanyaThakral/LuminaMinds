@@ -2,7 +2,7 @@ PYTHON ?= python3
 USERS ?= 3200
 SEED ?= 42
 
-.PHONY: install db db-down simulate load reload dbt freshness docs pipeline test
+.PHONY: install db db-down simulate load reload dbt freshness docs analysis pipeline test
 
 install:
 	$(PYTHON) -m pip install -r pipeline/requirements.txt
@@ -42,6 +42,13 @@ freshness: .env
 
 docs: .env
 	cd dbt && $(DBT) docs generate
+
+# Runs the A/B test and the four SQL questions. Results go to analysis/*.md.
+# "dbt compile" turns the ref() calls into real table names first.
+analysis: .env
+	cd dbt && $(DBT) compile
+	$(PYTHON) -m analysis.ab_test
+	$(PYTHON) -m analysis.run_queries
 
 # Recursive make keeps the order fixed, even with "make -j".
 pipeline:
