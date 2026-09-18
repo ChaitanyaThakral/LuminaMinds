@@ -44,7 +44,9 @@ jobs:
         with:
           python-version: "3.13"
           cache: pip
-          cache-dependency-path: pipeline/requirements.txt
+          cache-dependency-path: |
+            pipeline/requirements.txt
+            dashboard/requirements.txt
 
       - name: Install dependencies
         run: make install
@@ -62,3 +64,44 @@ jobs:
 
       - name: Run Python tests
         run: make test
+
+      # The export includes the A/B result, so the analysis has to run first.
+      - name: Export marts for the dashboard
+        run: |
+          make analysis
+          make export-marts
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dashboard-data
+          path: dashboard/data/*.parquet
+
+  # A separate job, so only this small step can write to the repository.
+  publish-dashboard-data:
+    needs: pipeline
+    if: github.event_name == 'push' && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: dashboard-data
+          path: dashboard/data
+
+      # The export leaves a file alone when its data is the same, so most pushes commit nothing.
+      # Commits made with the built-in token do not start another run, so this cannot loop.
+      - name: Commit the files if the data changed
+        run: |
+          git add dashboard/data
+          if git diff --cached --quiet; then
+            echo "Dashboard data is already up to date."
+          else
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git commit -m "Update dashboard data"
+            git push
+          fi

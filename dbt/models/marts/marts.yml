@@ -48,6 +48,18 @@ models:
       - name: messages_per_session
         description: Messages divided by sessions. Null on a day with no activity.
 
+  - name: fct_weekly_engagement
+    description: Weekly active users, sessions and messages. One row per week and segment.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [activity_week, segment]
+    columns:
+      - name: activity_week
+        description: Monday of the week.
+      - name: sessions_per_user
+        description: Sessions divided by weekly active users.
+
   - name: mart_onboarding_funnel
     description: Onboarding conversion at each of the 4 steps, by variant and segment.
     data_tests:

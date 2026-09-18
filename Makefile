@@ -2,10 +2,10 @@ PYTHON ?= python3
 USERS ?= 3200
 SEED ?= 42
 
-.PHONY: install db db-down simulate load reload dbt freshness docs analysis pipeline test
+.PHONY: install db db-down simulate load reload dbt freshness docs analysis export-marts dashboard pipeline test
 
 install:
-	$(PYTHON) -m pip install -r pipeline/requirements.txt
+	$(PYTHON) -m pip install -r pipeline/requirements.txt -r dashboard/requirements.txt
 
 # First run only: start from the example settings.
 .env:
@@ -49,6 +49,13 @@ analysis: .env
 	cd dbt && $(DBT) compile
 	$(PYTHON) -m analysis.ab_test
 	$(PYTHON) -m analysis.run_queries
+
+# Saves the marts as Parquet files, so the dashboard needs no database.
+export-marts: .env
+	$(PYTHON) -m pipeline.export_marts
+
+dashboard:
+	$(PYTHON) -m streamlit run dashboard/analytics_app.py
 
 # Recursive make keeps the order fixed, even with "make -j".
 pipeline:
