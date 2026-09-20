@@ -126,6 +126,21 @@ def test_adding_users_keeps_existing_ones():
     pd.testing.assert_frame_equal(small["users"], large["users"].head(50))
 
 
+def test_extra_day_only_adds_rows():
+    base, longer = simulate(400), simulate(400, extra_days=1)
+    window_end = cfg.WINDOW_START + pd.Timedelta(days=cfg.WINDOW_DAYS)
+    for name, key in [("users", "user_id"), ("sessions", "session_id"), ("events", "event_id")]:
+        kept = longer[name][longer[name][key].isin(base[name][key])]
+        pd.testing.assert_frame_equal(
+            kept.sort_values(key, kind="stable", ignore_index=True),
+            base[name].sort_values(key, kind="stable", ignore_index=True))
+        assert len(longer[name]) > len(base[name])
+    # Everything new finished on the new day, even if it began just before midnight.
+    new = longer["sessions"][~longer["sessions"]["session_id"].isin(base["sessions"]["session_id"])]
+    assert new["session_end_ts"].between(
+        window_end, window_end + pd.Timedelta(days=1), inclusive="left").all()
+
+
 def test_csv_files_are_written(tmp_path):
     write_csv(simulate(20), tmp_path)
     assert {p.name for p in tmp_path.iterdir()} == {"users.csv", "sessions.csv", "events.csv"}

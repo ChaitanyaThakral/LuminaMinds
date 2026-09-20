@@ -1,3 +1,6 @@
+-- Incremental: a normal run writes only recent sessions (see stg_events).
+{{ config(materialized='incremental', incremental_strategy='delete+insert', unique_key='session_id') }}
+
 with numbered as (
     select
         activity.*,
@@ -31,3 +34,8 @@ select
     risk_score - previous_risk_score as risk_score_change,
     message_count - previous_message_count as message_count_change
 from numbered
+-- The filter sits here, after the window functions. Filtering earlier would hide a
+-- user's older sessions, so LAG would be null and numbering would restart at 1.
+{% if is_incremental() %}
+where started_at >= (select max(started_at) from {{ this }}) - interval '{{ var("lookback") }}'
+{% endif %}
