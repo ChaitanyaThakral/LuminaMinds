@@ -34,6 +34,9 @@ dataset/sentiment140.csv
 data/raw/
 .pytest_cache/
 
+# The ML rule above (models/) also matches the dbt models, which must be committed
+!dbt/models/
+
 # dbt build output
 dbt/target/
 dbt/logs/

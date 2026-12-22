@@ -1,0 +1,17 @@
+version: 2
+
+sources:
+  - name: raw
+    description: SIMULATED app data, copied unchanged from the generator's CSV files. Every column is text.
+    loaded_at_field: _loaded_at
+    config:
+      freshness:
+        warn_after: {count: 1, period: day}
+        error_after: {count: 7, period: day}
+    tables:
+      - name: users
+        description: One row per simulated signup.
+      - name: sessions
+        description: One row per simulated app session, with the risk score a model would give it.
+      - name: events
+        description: One row per delivered event. About 0.5% are delivered twice.

@@ -1,0 +1,94 @@
+version: 2
+
+models:
+  - name: stg_users
+    description: One row per simulated user, with typed columns.
+    columns:
+      - name: user_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: signed_up_at
+        description: Signup time, which is also the start of the first session.
+        data_tests: [not_null]
+      - name: segment
+        description: Kind of user. "returning" means they had an older account before this signup.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [student, professional, night_owl, returning]
+      - name: onboarding_variant
+        description: A/B test group, assigned 50/50 at random.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [A, B]
+
+  - name: stg_sessions
+    description: One row per simulated session, with typed columns.
+    columns:
+      - name: session_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: The user who had the session.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_users')
+                field: user_id
+      - name: started_at
+        description: Session start.
+        data_tests: [not_null]
+      - name: ended_at
+        description: Session end.
+        data_tests: [not_null]
+      - name: risk_score
+        description: Simulated model output from 0 (low risk) to 1 (high risk).
+        data_tests:
+          - not_null
+          - between:
+              arguments: {min_value: 0, max_value: 1}
+
+  - name: stg_events
+    description: One row per simulated event, after removing repeated deliveries.
+    columns:
+      - name: event_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: session_id
+        description: The session the event happened in.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('stg_sessions')
+                field: session_id
+      - name: event_type
+        description: What the user or the app did.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values:
+                  - app_open
+                  - onboarding_step_completed
+                  - message_sent
+                  - session_end
+                  - risk_flag_raised
+                  - help_resource_clicked
+      - name: occurred_at
+        description: When the event happened.
+        data_tests: [not_null]
+      - name: onboarding_step
+        description: Step number 1 to 4. Null unless the event is onboarding_step_completed.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [1, 2, 3, 4]
+                quote: false
+          - not_null:
+              config:
+                where: "event_type = 'onboarding_step_completed'"
