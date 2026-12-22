@@ -64,6 +64,12 @@ jobs:
       - name: Check source freshness
         run: make freshness
 
+      - name: TEMPORARY - break one row on purpose
+        run: |
+          python -c "
+          from pipeline.load.load_raw import connect
+          with connect() as c: c.execute(\"UPDATE raw.sessions SET risk_score = '1.5' WHERE session_id = 's_00002_001'\")"
+
       # Exits with an error if any model or data test fails, which fails the run.
       - name: Build and test dbt models
         run: make dbt
