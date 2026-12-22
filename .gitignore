@@ -29,3 +29,7 @@ generate_notebooks.py
 .coverage
 
 dataset/sentiment140.csv
+
+# Simulated pipeline output (regenerate with: python -m pipeline.simulate.generate)
+data/raw/
+.pytest_cache/
