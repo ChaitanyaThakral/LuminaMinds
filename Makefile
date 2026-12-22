@@ -1,0 +1,40 @@
+PYTHON ?= python3
+USERS ?= 3200
+SEED ?= 42
+
+.PHONY: install db db-down simulate load reload pipeline test
+
+install:
+	$(PYTHON) -m pip install -r pipeline/requirements.txt
+
+# First run only: start from the example settings.
+.env:
+	cp .env.example .env
+
+# --wait returns once the health check passes, so the loader never starts too early.
+db: .env
+	docker compose up -d --wait
+
+# Stops the database but keeps its data (the named volume).
+db-down:
+	docker compose down
+
+simulate:
+	$(PYTHON) -m pipeline.simulate.generate --users $(USERS) --seed $(SEED)
+
+load: .env
+	$(PYTHON) -m pipeline.load.load_raw
+
+# Use after changing the seed or the rules: empties the raw tables first.
+reload: .env
+	$(PYTHON) -m pipeline.load.load_raw --reset
+
+# Phase 3 adds "dbt build" as the last step.
+# Recursive make keeps the order fixed, even with "make -j".
+pipeline:
+	$(MAKE) db
+	$(MAKE) simulate
+	$(MAKE) load
+
+test:
+	$(PYTHON) -m pytest pipeline/tests
