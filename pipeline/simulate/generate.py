@@ -4,6 +4,7 @@ Generate SIMULATED app usage for Lumina Mind: users, sessions and events.
 No real people or conversations are involved, and no message text is created.
 
     python -m pipeline.simulate.generate --users 3200 --seed 42
+    python -m pipeline.simulate.generate --extra-days 1   # same data plus one new day
 """
 
 import argparse
@@ -100,15 +101,19 @@ def simulate_session(rng, user, session_number, start, n_messages, baseline_risk
     return session, events
 
 
-def simulate_user(user_number: int, seed: int):
+def simulate_user(user_number: int, seed: int, extra_days: int = 0, new_signup_day: int | None = None):
     """
     Simulate one person from signup to the end of the window.
 
     Each user gets their own random stream from (seed, user_number), so adding
-    more users never changes the ones already generated.
+    more users never changes the ones already generated. Adding extra days does not
+    either: it only lets sessions through that the shorter window had cut off.
+
+    new_signup_day is set for people who join during the extra days.
     """
     rng = np.random.default_rng([seed, user_number])
-    window_end = cfg.WINDOW_START + pd.Timedelta(days=cfg.WINDOW_DAYS)
+    window_days = cfg.WINDOW_DAYS + extra_days
+    window_end = cfg.WINDOW_START + pd.Timedelta(days=window_days)
 
     names = list(cfg.SEGMENTS)
     segment_name = str(rng.choice(names, p=[cfg.SEGMENTS[n].share for n in names]))
@@ -116,12 +121,19 @@ def simulate_user(user_number: int, seed: int):
     # A fair coin that ignores segment: this is what makes A and B comparable.
     variant = "A" if rng.random() < 0.5 else "B"
 
-    signup_day = int(rng.integers(cfg.WINDOW_DAYS))
-    signup_ts = draw_start(rng, segment, signup_day)
-    if signup_ts + pd.Timedelta(hours=2) > window_end:
-        # Too close to the end to fit a first session, so sign up a day earlier.
-        signup_day -= 1
-        signup_ts -= pd.Timedelta(days=1)
+    if new_signup_day is None:
+        signup_day = int(rng.integers(cfg.WINDOW_DAYS))
+        signup_ts = draw_start(rng, segment, signup_day)
+        original_end = cfg.WINDOW_START + pd.Timedelta(days=cfg.WINDOW_DAYS)
+        if signup_ts + pd.Timedelta(hours=2) > original_end:
+            # Too close to the end to fit a first session, so sign up a day earlier.
+            signup_day -= 1
+            signup_ts -= pd.Timedelta(days=1)
+    else:
+        signup_day = new_signup_day
+        # Keep a late-night signup inside its own day.
+        latest = cfg.WINDOW_START + pd.Timedelta(days=signup_day, hours=22)
+        signup_ts = min(draw_start(rng, segment, signup_day), latest)
 
     user = {
         "user_id": f"u_{user_number:05d}",
@@ -146,7 +158,7 @@ def simulate_user(user_number: int, seed: int):
 
     # Week 0 is days 1-7 after signup, week 1 is days 8-14, and so on.
     week = 0
-    while signup_day + 7 * week + 1 < cfg.WINDOW_DAYS:
+    while signup_day + 7 * week + 1 < window_days:
         if rng.random() < return_probability(segment, first_messages, week):
             n_sessions = min(1 + rng.poisson(cfg.EXTRA_SESSIONS_MEAN), 7)
             # At most one session a day, which also rules out overlaps.
@@ -163,11 +175,23 @@ def simulate_user(user_number: int, seed: int):
     return user, sessions, events
 
 
-def simulate(n_users: int = cfg.DEFAULT_USERS, seed: int = cfg.DEFAULT_SEED) -> dict[str, pd.DataFrame]:
-    """Simulate every user and return the three raw tables."""
+def simulate(n_users: int = cfg.DEFAULT_USERS, seed: int = cfg.DEFAULT_SEED,
+             extra_days: int = 0) -> dict[str, pd.DataFrame]:
+    """
+    Simulate every user and return the three raw tables.
+
+    With extra_days, the result is the normal 12 weeks plus that many new days:
+    existing users carry on, and new people sign up at the usual daily rate.
+    """
+    # None means "one of the original users, who signs up within the 12 weeks".
+    signup_days = [None] * n_users
+    signups_per_day = round(n_users / cfg.WINDOW_DAYS)
+    for day in range(cfg.WINDOW_DAYS, cfg.WINDOW_DAYS + extra_days):
+        signup_days += [day] * signups_per_day
+
     users, sessions, events = [], [], []
-    for user_number in range(1, n_users + 1):
-        user, user_sessions, user_events = simulate_user(user_number, seed)
+    for user_number, signup_day in enumerate(signup_days, start=1):
+        user, user_sessions, user_events = simulate_user(user_number, seed, extra_days, signup_day)
         users.append(user)
         sessions += user_sessions
         events += user_events
@@ -191,14 +215,23 @@ def positive_int(value: str) -> int:
     return number
 
 
+def zero_or_more(value: str) -> int:
+    number = int(value)
+    if number < 0:
+        raise argparse.ArgumentTypeError("must be 0 or more")
+    return number
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description="Generate SIMULATED Lumina Mind usage data.")
     parser.add_argument("--users", type=positive_int, default=cfg.DEFAULT_USERS)
     parser.add_argument("--seed", type=int, default=cfg.DEFAULT_SEED)
+    parser.add_argument("--extra-days", type=zero_or_more, default=0,
+                        help="add this many new days after the 12 weeks")
     parser.add_argument("--output", type=Path, default=DEFAULT_OUTPUT)
     args = parser.parse_args()
 
-    tables = simulate(args.users, args.seed)
+    tables = simulate(args.users, args.seed, args.extra_days)
     write_csv(tables, args.output)
     print(f"SIMULATED data written to {args.output} (seed {args.seed})")
     for name, table in tables.items():

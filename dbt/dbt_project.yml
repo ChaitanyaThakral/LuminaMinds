@@ -18,6 +18,12 @@ vars:
   risk_threshold: 0.5
   # "Came back" means a second session within this many days of signing up.
   return_window_days: 14
+  # Incremental runs reprocess this much recent data, because rows can arrive late.
+  # A session that runs past midnight is sent the next day with yesterday's times.
+  lookback: "1 day"
+
+# Keeps a history of how many rows each incremental model handled per run.
+on-run-end: "{{ log_rows_processed(results) }}"
 
 models:
   lumina:

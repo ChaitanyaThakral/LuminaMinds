@@ -2,7 +2,7 @@ PYTHON ?= python3
 USERS ?= 3200
 SEED ?= 42
 
-.PHONY: install db db-down simulate load reload dbt freshness docs analysis export-marts dashboard pipeline test
+.PHONY: install db db-down simulate load reload dbt dbt-full append-day freshness docs analysis export-marts dashboard results pipeline test
 
 install:
 	$(PYTHON) -m pip install -r pipeline/requirements.txt -r dashboard/requirements.txt
@@ -25,9 +25,11 @@ simulate:
 load: .env
 	$(PYTHON) -m pipeline.load.load_raw
 
-# Use after changing the seed or the rules: empties the raw tables first.
+# Use after changing the seed or the rules. Empties the raw tables first, then
+# rebuilds the incremental models, which would otherwise keep the old rows.
 reload: .env
 	$(PYTHON) -m pipeline.load.load_raw --reset
+	$(MAKE) dbt-full
 
 # Reads .env the same way the loader does: variables already set (as in CI) win.
 DBT = $(PYTHON) -m dotenv -f ../.env run --no-override -- dbt
@@ -35,6 +37,16 @@ DBT = $(PYTHON) -m dotenv -f ../.env run --no-override -- dbt
 # Builds every model and runs every test, in dependency order.
 dbt: .env
 	cd dbt && $(DBT) build
+
+# Rebuilds the incremental models from scratch.
+dbt-full: .env
+	cd dbt && $(DBT) build --full-refresh
+
+# Simulates one more day, loads it and runs dbt, which processes only recent rows.
+append-day:
+	$(PYTHON) -m pipeline.simulate.generate --users $(USERS) --seed $(SEED) --extra-days 1
+	$(MAKE) load
+	$(MAKE) dbt
 
 # Has the raw data been loaded recently?
 freshness: .env
@@ -56,6 +68,19 @@ export-marts: .env
 
 dashboard:
 	$(PYTHON) -m streamlit run dashboard/analytics_app.py
+
+# Measures every number in the README results table from a clean start.
+# The extra day is only there to measure an incremental run, so it is removed again.
+results:
+	$(MAKE) db
+	$(MAKE) simulate
+	$(MAKE) reload
+	$(MAKE) append-day
+	$(MAKE) simulate
+	$(MAKE) reload
+	$(MAKE) analysis
+	$(MAKE) export-marts
+	$(PYTHON) -m analysis.results_summary
 
 # Recursive make keeps the order fixed, even with "make -j".
 pipeline:
