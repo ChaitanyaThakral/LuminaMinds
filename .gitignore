@@ -29,3 +29,15 @@ generate_notebooks.py
 .coverage
 
 dataset/sentiment140.csv
+
+# Simulated pipeline output (regenerate with: python -m pipeline.simulate.generate)
+data/raw/
+.pytest_cache/
+
+# The ML rule above (models/) also matches the dbt models, which must be committed
+!dbt/models/
+
+# dbt build output
+dbt/target/
+dbt/logs/
+dbt/.user.yml

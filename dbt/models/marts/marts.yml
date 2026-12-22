@@ -1,0 +1,102 @@
+version: 2
+
+models:
+  - name: dim_users
+    description: One row per simulated user, with onboarding, first-session and lifetime activity.
+    columns:
+      - name: user_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: returned_within_window
+        description: >
+          True if the user had a second session within 14 days of signing up. Null if they signed
+          up too recently to tell, so leave nulls out of any rate.
+      - name: engagement_decile
+        description: Tenth of users by total messages, from NTILE. 10 is the most engaged.
+
+  - name: fct_sessions
+    description: One row per simulated session, compared with the same user's previous session.
+    columns:
+      - name: session_id
+        description: Primary key.
+        data_tests: [unique, not_null]
+      - name: user_id
+        description: Foreign key to dim_users.
+        data_tests:
+          - relationships:
+              arguments:
+                to: ref('dim_users')
+                field: user_id
+      - name: session_number
+        description: 1 for the user's first session, 2 for the second, and so on.
+      - name: risk_score_change
+        description: Risk score minus the previous session's, from LAG. Null on the first session.
+      - name: message_count_change
+        description: Messages minus the previous session's, from LAG. Null on the first session.
+
+  - name: fct_daily_engagement
+    description: Daily active users, sessions and messages. One row per day and segment.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [activity_date, segment]
+    columns:
+      - name: daily_active_users
+        description: Distinct users with a session starting that day.
+      - name: sessions_per_user
+        description: Sessions divided by active users. Null on a day with no activity.
+      - name: messages_per_session
+        description: Messages divided by sessions. Null on a day with no activity.
+
+  - name: fct_weekly_engagement
+    description: Weekly active users, sessions and messages. One row per week and segment.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [activity_week, segment]
+    columns:
+      - name: activity_week
+        description: Monday of the week.
+      - name: sessions_per_user
+        description: Sessions divided by weekly active users.
+
+  - name: mart_onboarding_funnel
+    description: Onboarding conversion at each of the 4 steps, by variant and segment.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [onboarding_variant, segment, step]
+    columns:
+      - name: step_conversion_rate
+        description: Share of users who reached this step and finished it.
+        data_tests:
+          - between:
+              arguments: {min_value: 0, max_value: 1}
+      - name: overall_conversion_rate
+        description: Share of everyone who started and finished this step.
+
+  - name: mart_retention_cohorts
+    description: >
+      Weekly signup cohorts by weeks since signup. Only fully observed cells are included, so the
+      newest cohorts have fewer weeks and the very latest one can be missing.
+    data_tests:
+      - unique_together:
+          arguments:
+            columns: [cohort_week, weeks_since_signup]
+    columns:
+      - name: cohort_week
+        description: Monday of the signup week.
+      - name: retention_rate
+        description: Share of the cohort with at least one session in that week.
+        data_tests:
+          - between:
+              arguments: {min_value: 0, max_value: 1}
+
+  - name: mart_ab_test
+    description: Onboarding completion by A/B variant. Completion rate is the test's primary metric.
+    columns:
+      - name: onboarding_variant
+        description: Primary key.
+        data_tests: [unique]
+      - name: conversions
+        description: Users who finished all 4 onboarding steps.

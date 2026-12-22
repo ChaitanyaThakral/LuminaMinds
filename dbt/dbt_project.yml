@@ -1,0 +1,41 @@
+# Models the SIMULATED Lumina Mind usage data: raw -> staging -> intermediate -> marts.
+name: lumina
+version: "1.0.0"
+config-version: 2
+profile: lumina
+
+model-paths: ["models"]
+macro-paths: ["macros"]
+test-paths: ["tests"]
+analysis-paths: ["analyses"]
+clean-targets: ["target", "logs"]
+
+flags:
+  send_anonymous_usage_stats: false
+
+vars:
+  # Must match RISK_THRESHOLD in pipeline/simulate/config.py.
+  risk_threshold: 0.5
+  # "Came back" means a second session within this many days of signing up.
+  return_window_days: 14
+  # Incremental runs reprocess this much recent data, because rows can arrive late.
+  # A session that runs past midnight is sent the next day with yesterday's times.
+  lookback: "1 day"
+
+# Keeps a history of how many rows each incremental model handled per run.
+on-run-end: "{{ log_rows_processed(results) }}"
+
+models:
+  lumina:
+    # Staging is light cleanup, so a view is enough.
+    staging:
+      +materialized: view
+      +schema: staging
+    # Tables, because several marts reuse these. As views, Postgres recomputed them
+    # each time and dim_users took 54 seconds instead of about 5.
+    intermediate:
+      +materialized: table
+      +schema: intermediate
+    marts:
+      +materialized: table
+      +schema: analytics
